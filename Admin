@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Publish Data Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--panel2:#273449;--line:#334155;--txt:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--good:#22c55e;--bad:#ef4444}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--txt);padding:20px;max-width:900px;margin:0 auto}
+  h1{font-size:18px;margin-bottom:6px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+  .panel-title{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px}
+  .btn{background:var(--accent);color:#08131f;border:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;transition:.15s}
+  .btn:hover{filter:brightness(1.12)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+  .btn.good{background:var(--good);color:#052e16}
+  .file-input{display:none}
+  .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+  .field label{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .field input,.field textarea{background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:9px 11px;border-radius:8px;font-size:13px;font-family:inherit}
+  .field textarea{font-family:monospace;font-size:12px;min-height:80px;resize:vertical}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:700px){.grid2{grid-template-columns:1fr}}
+  .status{padding:11px 14px;border-radius:8px;font-size:12.5px;margin-top:12px}
+  .status.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:var(--good)}
+  .status.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:var(--bad)}
+  .status.info{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);color:var(--accent)}
+  .stat{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid #26334a}
+  .stat:last-child{border-bottom:none}
+  .stat b{color:var(--accent)}
+  .note{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:10px}
+  .preview{max-height:200px;overflow:auto;background:var(--panel2);border-radius:8px;padding:10px;font-family:monospace;font-size:11px;color:var(--muted)}
+  .token-warn{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);color:#f59e0b;padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px}
+  code{background:var(--panel2);padding:2px 6px;border-radius:4px;font-size:11.5px;color:var(--accent)}
+</style>
+</head>
+<body>
+
+<h1>🔐 Admin — Publish Data Dashboard</h1>
+<div class="sub">Upload Excel → konversi ke JSON → publish ke server. Tim langsung lihat di <code>index.html</code>.</div>
+
+<div class="token-warn" id="tokenWarn" style="display:none">
+  ⚠️ Token GitHub belum diset. Buka <b>Pengaturan</b> di bawah dan isi token untuk bisa publish.
+</div>
+
+<!-- STEP 1: UPLOAD -->
+<div class="panel">
+  <div class="panel-title">Langkah 1 · Pilih File Excel</div>
+  <input type="file" id="fileInput" class="file-input" accept=".xlsx,.xls,.csv" onchange="handleFile(event)">
+  <button class="btn" onclick="document.getElementById('fileInput').click()">📁 Pilih DB_Dashboard.xlsx</button>
+  <div id="fileStatus" class="note"></div>
+  <div id="summary" style="margin-top:14px"></div>
+</div>
+
+<!-- STEP 2: CONFIG -->
+<div class="panel">
+  <div class="panel-title">Langkah 2 · Target &amp; Metadata</div>
+  <div class="grid2">
+    <div class="field">
+      <label>Target Global (Rp)</label>
+      <input type="number" id="cfgTargetGlobal" value="500000000" step="1000000">
+    </div>
+    <div class="field">
+      <label>Target per Sales (Rp)</label>
+      <input type="number" id="cfgTargetPerSales" value="100000000" step="1000000">
+      <div class="note">Isi 0 untuk pakai target global proporsional</div>
+    </div>
+  </div>
+  <div class="field">
+    <label>Nama Admin (untuk audit)</label>
+    <input type="text" id="cfgAdmin" placeholder="mis. Budi" value="Admin">
+  </div>
+</div>
+
+<!-- STEP 3: PUBLISH -->
+<div class="panel">
+  <div class="panel-title">Langkah 3 · Publish ke Server</div>
+  <div class="grid2">
+    <div class="field">
+      <label>GitHub Username / Org</label>
+      <input type="text" id="ghUser" placeholder="mis. budi-santoso">
+    </div>
+    <div class="field">
+      <label>Nama Repo</label>
+      <input type="text" id="ghRepo" placeholder="dashboard-sales" value="dashboard-sales">
+    </div>
+  </div>
+  <div class="field">
+    <label>GitHub Personal Access Token (PAT)</label>
+    <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx">
+    <div class="note">
+      Buat di <a href="https://github.com/settings/tokens/new" target="_blank" style="color:var(--accent)">github.com/settings/tokens/new</a> → centang scope <code>repo</code> → Generate → copy. Token disimpan di browser Anda saja (localStorage), tidak dikirim ke mana pun selain GitHub.
+    </div>
+  </div>
+  <div class="field">
+    <label>Nama file di repo</label>
+    <input type="text" id="ghPath" value="data.json">
+  </div>
+  <button class="btn good" id="btnPublish" onclick="publish()" disabled>🚀 Publish ke Dashboard</button>
+  <div class="note">
+    Alur: <code>data.json</code> di repo akan di-update. Tim yang membuka <code>index.html</code> langsung melihat data baru (hard refresh: Ctrl+Shift+R).
+  </div>
+  <div id="publishStatus"></div>
+</div>
+
+<!-- SETTINGS -->
+<div class="panel">
+  <div class="panel-title">Pengaturan Tersimpan</div>
+  <div class="note">Data berikut disimpan di browser Anda (localStorage). Klik tombol untuk hapus.</div>
+  <button class="btn ghost" style="margin-top:10px" onclick="clearSettings()">🗑️ Hapus Token &amp; Pengaturan</button>
+</div>
+
+<script>
+/* ===== STATE ===== */
+let PARSED_ROWS = [];
+
+/* ===== LOAD SAVED SETTINGS ===== */
+window.addEventListener('DOMContentLoaded', ()=>{
+  const saved = JSON.parse(localStorage.getItem('dash_admin')||'{}');
+  if(saved.ghUser) document.getElementById('ghUser').value = saved.ghUser;
+  if(saved.ghRepo) document.getElementById('ghRepo').value = saved.ghRepo;
+  if(saved.ghToken) document.getElementById('ghToken').value = saved.ghToken;
+  if(saved.ghPath) document.getElementById('ghPath').value = saved.ghPath;
+  if(!saved.ghToken) document.getElementById('tokenWarn').style.display='block';
+  ['ghUser','ghRepo','ghToken','ghPath'].forEach(id=>{
+    document.getElementById(id).addEventListener('change', saveSettings);
+  });
+});
+
+function saveSettings(){
+  const s = {
+    ghUser: document.getElementById('ghUser').value.trim(),
+    ghRepo: document.getElementById('ghRepo').value.trim(),
+    ghToken: document.getElementById('ghToken').value.trim(),
+    ghPath: document.getElementById('ghPath').value.trim()
+  };
+  localStorage.setItem('dash_admin', JSON.stringify(s));
+  document.getElementById('tokenWarn').style.display = s.ghToken ? 'none' : 'block';
+}
+function clearSettings(){
+  if(!confirm('Hapus token & pengaturan dari browser ini?')) return;
+  localStorage.removeItem('dash_admin');
+  location.reload();
+}
+
+/* ===== DATE PARSER (DD/MM/YYYY) ===== */
+function parseDate(v){
+  if(v===null||v===undefined||v==='') return null;
+  if(v instanceof Date && !isNaN(v.getTime())) return new Date(v.getFullYear(),v.getMonth(),v.getDate(),12,0,0);
+  if(typeof v==='number' && v>20000 && v<60000){
+    const d = new Date(Date.UTC(1899,11,30) + v*86400000);
+    return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12,0,0);
+  }
+  const str = String(v).trim();
+  let m = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if(m) return valid(+m[1],+m[2],+m[3]);
+  m = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
+  if(m){
+    let d=+m[1], mo=+m[2], y=+m[3];
+    if(y<100) y+=2000;
+    if(d>31||mo>12){ const t=d; d=mo; mo=t; }
+    return valid(y,mo,d);
+  }
+  const d2 = new Date(str);
+  return isNaN(d2.getTime())?null:new Date(d2.getFullYear(),d2.getMonth(),d2.getDate(),12,0,0);
+}
+function valid(y,mo,d){
+  if(mo<1||mo>12||d<1||d>31) return null;
+  const dt=new Date(y,mo-1,d,12,0,0);
+  return (dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d)?dt:null;
+}
+function fmtDate(d){ return d ? String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear() : '-'; }
+function s(v){ return v===null||v===undefined?'':String(v); }
+function num(v){ if(v===null||v===undefined||v==='') return 0; if(typeof v==='number') return v; const n=parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?0:n; }
+
+/* ===== FILE HANDLER ===== */
+function handleFile(e){
+  const file = e.target.files[0]; if(!file) return;
+  document.getElementById('fileStatus').textContent = '⏳ Membaca file...';
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try{
+      const wb = XLSX.read(ev.target.result, {type:'array', cellDates:true});
+      const sheetName = wb.SheetNames.includes('Mentah') ? 'Mentah' : wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const json = XLSX.utils.sheet_to_json(ws, {defval:null, raw:true});
+      parseAndStore(json);
+      document.getElementById('fileStatus').innerHTML = `✅ <b>${json.length}</b> baris dibaca dari sheet <b>${sheetName}</b>`;
+    }catch(err){
+      document.getElementById('fileStatus').innerHTML = `❌ Gagal: ${err.message}`;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseAndStore(rows){
+  PARSED_ROWS = rows.map(r=>{
+    const d = parseDate(r['order_date'] ?? r['Order Date']);
+    return {
+      sales_name: s(r['sales_name']).toUpperCase().trim() || '(TANPA NAMA)',
+      order_date: d ? d.toISOString() : null,       // ISO untuk transport
+      order_date_str: d ? fmtDate(d) : '-',         // tampilan DD/MM/YYYY
+      customer: s(r['customer_name']),
+      category: s(r['Category']).trim() || '(UNCATEGORIZED)',
+      brand_name: s(r['brand_name']).toUpperCase().trim() || '(NO BRAND)',
+      article: s(r['article_description']),
+      qty: num(r['quantity']),
+      price: num(r['price']),
+      discount: num(r['discount']),
+      exc: num(r['total_nett_amount_exc_tax']),
+      inc: num(r['total_nett_amount_with_tax']),
+      remark: s(r['remark']),
+    };
+  }).filter(r=>r.sales_name && !(r.exc===0&&r.qty===0&&r.inc===0&&r.price===0));
+
+  renderSummary();
+  document.getElementById('btnPublish').disabled = PARSED_ROWS.length===0;
+}
+
+function renderSummary(){
+  const sales = new Set(PARSED_ROWS.map(r=>r.sales_name)).size;
+  const cats = new Set(PARSED_ROWS.map(r=>r.category)).size;
+  const brands = new Set(PARSED_ROWS.map(r=>r.brand_name)).size;
+  const totalExc = PARSED_ROWS.reduce((a,r)=>a+r.exc,0);
+  const totalQty = PARSED_ROWS.reduce((a,r)=>a+r.qty,0);
+  const dates = PARSED_ROWS.map(r=>r.order_date_str).filter(x=>x!=='-').sort();
+  document.getElementById('summary').innerHTML = `
+    <div class="stat"><span>Total baris valid</span><b>${PARSED_ROWS.length.toLocaleString('id-ID')}</b></div>
+    <div class="stat"><span>Jumlah Sales</span><b>${sales}</b></div>
+    <div class="stat"><span>Category / Brand</span><b>${cats} / ${brands}</b></div>
+    <div class="stat"><span>Total Nett (Exc Tax)</span><b>Rp ${Math.round(totalExc).toLocaleString('id-ID')}</b></div>
+    <div class="stat"><span>Total Quantity</span><b>${Math.round(totalQty).toLocaleString('id-ID')} pcs</b></div>
+    <div class="stat"><span>Rentang Tanggal</span><b>${dates[0]||'-'} s.d. ${dates[dates.length-1]||'-'}</b></div>`;
+}
+
+/* ===== PUBLISH ===== */
+async function publish(){
+  saveSettings();
+  const user = document.getElementById('ghUser').value.trim();
+  const repo = document.getElementById('ghRepo').value.trim();
+  const token = document.getElementById('ghToken').value.trim();
+  const path = document.getElementById('ghPath').value.trim() || 'data.json';
+
+  if(!user||!repo||!token){ alert('Lengkapi GitHub Username, Repo, dan Token.'); return; }
+  if(!PARSED_ROWS.length){ alert('Belum ada data. Pilih Excel dulu.'); return; }
+
+  const status = document.getElementById('publishStatus');
+  status.innerHTML = '<div class="status info">⏳ Menyiapkan data...</div>';
+  document.getElementById('btnPublish').disabled = true;
+
+  const payload = {
+    config: {
+      published_at: new Date().toISOString(),
+      published_by: document.getElementById('cfgAdmin').value.trim() || 'Admin',
+      target_global: num(document.getElementById('cfgTargetGlobal').value),
+      target_per_sales: num(document.getElementById('cfgTargetPerSales').value),
+      row_count: PARSED_ROWS.length,
+    },
+    rows: PARSED_ROWS,
+  };
+
+  const content = JSON.stringify(payload);
+  const contentB64 = btoa(unescape(encodeURIComponent(content)));
+
+  try{
+    // cek apakah file sudah ada (untuk dapat SHA)
+    let sha = null;
+    const getRes = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${path}`, {
+      headers: {'Authorization': 'token '+token}
+    });
+    if(getRes.ok){ const j = await getRes.json(); sha = j.sha; }
+
+    // PUT (create/update)
+    const putRes = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${path}`, {
+      method: 'PUT',
+      headers: {'Authorization': 'token '+token, 'Content-Type':'application/json'},
+      body: JSON.stringify({
+        message: `Publish dashboard data · ${new Date().toLocaleString('id-ID')}`,
+        content: contentB64,
+        sha: sha || undefined
+      })
+    });
+
+    if(!putRes.ok){
+      const err = await putRes.json();
+      throw new Error(err.message || 'Gagal publish');
+    }
+
+    const finalUrl = `https://${user}.github.io/${repo}/index.html`;
+    status.innerHTML = `<div class="status ok">
+      ✅ <b>Berhasil publish!</b> ${PARSED_ROWS.length} baris terkirim ke <code>${path}</code>.<br><br>
+      🔗 <b>Link tim:</b> <a href="${finalUrl}" target="_blank" style="color:var(--accent)">${finalUrl}</a><br>
+      <span style="font-size:11px;opacity:.8">Tunggu 1–2 menit agar GitHub Pages refresh. Tim bisa refresh browser (Ctrl+Shift+R).</span>
+    </div>`;
+  }catch(err){
+    status.innerHTML = `<div class="status err">❌ Gagal publish: ${err.message}<br><span style="font-size:11px">Cek: token valid? scope <code>repo</code>? repo benar? koneksi?</span></div>`;
+  }finally{
+    document.getElementById('btnPublish').disabled = false;
+  }
+}
+</script>
+</body>
+</html>
